@@ -81,6 +81,9 @@ const assert = require('node:assert/strict');
       window.savedConfig = null;
       window.Dashboard = { showLoadingMsg() {}, hideLoadingMsg() {}, processPluginConfigurationUpdateResult() {} };
       window.ApiClient = {
+        getCurrentUserId: () => 'admin',
+        getItems: async (_, query) => ({ Items: query.SearchTerm === 'Winter' ?
+          [{ Id:'a'.repeat(32), Name:'Winterfilm', ProductionYear:2020 }] : [] }),
         getPluginConfiguration: async () => ({
           Enabled:'Enabled', UseAvatarsFile:true, AllowUnpinnedRefs:false, AvatarsPlaylist:'', VersionString:'embedded',
           WebConfig: { SelectionMode:'Latest', SeasonalTheme:'Christmas', ItemCount:12, MediaCategory:'Movies', LibraryNames:['Filme'], TvHeightPercent:50,
@@ -98,11 +101,20 @@ const assert = require('node:assert/strict');
     assert.equal(await page.locator('#seasonalTheme option:checked').textContent(), 'Weihnachten');
     assert.equal(await page.locator('#enableSeasonalGarland').isChecked(), true);
     await page.locator('#enableSeasonalGarland').uncheck();
+    await page.locator('#movieSearch').fill('Winter');
+    await page.getByRole('button', { name:'Suchen', exact:true }).click();
+    await page.getByRole('button', { name:'Winterfilm (2020)', exact:true }).click();
+    await page.locator('#seasonalTheme').selectOption('Halloween');
+    assert.equal(await page.locator('#chosenMovies').textContent(), 'Automatische Auswahl');
+    await page.locator('#seasonalTheme').selectOption('Christmas');
+    assert.ok(await page.getByRole('button', { name:'Winterfilm (2020) entfernen' }).isVisible());
     assert.equal(await page.locator('#selectionMode option:checked').textContent(), 'Zuletzt hinzugefügt (neueste zuerst)');
     await page.getByRole('button', { name:'Speichern' }).click();
     const saved = await page.evaluate(() => window.savedConfig.WebConfig);
     assert.equal(saved.SelectionMode, 'Latest');
     assert.equal(saved.SeasonalTheme, 'Christmas');
+    assert.deepEqual(saved.ChristmasMovieIds, ['a'.repeat(32)]);
+    assert.deepEqual(saved.HalloweenMovieIds, []);
     assert.equal(saved.EnableSeasonalGarland, false);
     assert.equal(saved.MediaCategory, 'Movies');
     assert.deepEqual(saved.LibraryNames, ['Filme']);

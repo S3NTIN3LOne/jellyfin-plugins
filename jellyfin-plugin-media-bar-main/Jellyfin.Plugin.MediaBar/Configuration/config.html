@@ -90,6 +90,16 @@
                         <div class="fieldDescription">Halloween: Genre „Horror“ oder Schlagwort „Halloween“. Weihnachten: Schlagwörter oder Genres „Christmas“, „Weihnachten“ oder „Xmas“. Anzahl, Kategorie und Bibliotheken werden unten festgelegt. Empfehlungen und Girlande sind nur im Zeitraum der gewählten Saison aktiv. Wenn Jelly+ geladen ist, gelten dessen Datumsregeln. Ohne Jelly+ gilt Halloween vom 1. bis 31. Oktober und Weihnachten vom 1. bis 31. Dezember. Maßgeblich ist das Serverdatum. Außerhalb der Saison wird die normale Auswahl angezeigt. Innerhalb der Saison werden auch bereits gesehene Titel berücksichtigt; ohne passende Titel bleibt die Media Bar leer. Offene Seiten prüfen die Saison regelmäßig und bei Rückkehr zum Tab.</div>
                     </div>
                     <div class="checkboxContainer checkboxContainer-withDescription">
+                        <div id="seasonMovies" hidden>
+                            <label for="movieSearch">Filmauswahl für die gewählte Saison</label>
+                            <div class="fieldDescription">Ohne Auswahl gelten die Genre- und Schlagwortregeln. Sobald du Filme hinzufügst, werden in dieser Saison ausschließlich ausgewählte Filme empfohlen. Bibliotheken, Benutzerrechte, Kategorie und Titelanzahl gelten weiterhin.</div>
+                            <input id="movieSearch" type="search" is="emby-input" placeholder="Filmtitel suchen" />
+                            <button id="findMovies" type="button" is="emby-button">Suchen</button>
+                            <div id="movieMessage" role="status"></div>
+                            <div id="movieMatches"></div>
+                            <h4>Ausgewählte Filme</h4>
+                            <div id="chosenMovies"></div>
+                        </div>
                         <label><input id="enableSeasonalGarland" type="checkbox" is="emby-checkbox" /><span>Animierte saisonale Girlande anzeigen</span></label>
                         <div class="fieldDescription">Unabhängig von den saisonalen Empfehlungen abschaltbar. Die Girlande erscheint nur im Weblayout innerhalb der gewählten Saison, niemals im TV-Modus oder auf webOS.</div>
                     </div>
@@ -227,6 +237,87 @@
 
                 btnSave: document.querySelector("#saveConfig"),
                 
+                movieLists: {},
+                movieNames: new Map(),
+                setupMovies: function(web) {
+                    const find = id => document.getElementById(id);
+                    const theme = find('seasonalTheme');
+                    const lists = MediaBarConfig.movieLists = {
+                        Halloween: new Set(web.HalloweenMovieIds || []),
+                        Christmas: new Set(web.ChristmasMovieIds || []),
+                    };
+                    const names = MediaBarConfig.movieNames;
+                    const label = movie => movie.Name + (movie.ProductionYear ? ' (' + movie.ProductionYear + ')' : '');
+                    const query = options => ApiClient.getItems(ApiClient.getCurrentUserId(), {
+                        Recursive: true, IncludeItemTypes: 'Movie', ...options
+                    });
+                    let generation = 0;
+                    function button(parent, title, action) {
+                        const el = document.createElement('button');
+                        el.type = 'button';
+                        el.textContent = title;
+                        el.onclick = action;
+                        parent.appendChild(el);
+                    }
+                    function render() {
+                        const chosen = find('chosenMovies');
+                        chosen.textContent = '';
+                        const list = lists[theme.value];
+                        if (!list) return;
+                        if (!list.size) chosen.textContent = 'Automatische Auswahl';
+                        list.forEach(id => button(chosen, (names.get(id) || id) + ' entfernen', () => {
+                            list.delete(id);
+                            render();
+                        }));
+                    }
+                    theme.onchange = async () => {
+                        ++generation;
+                        const list = lists[theme.value];
+                        find('seasonMovies').hidden = !list;
+                        find('movieSearch').value = '';
+                        find('movieMatches').textContent = '';
+                        find('movieMessage').textContent = '';
+                        render();
+                        if (!list) return;
+                        const missing = [...list].filter(id => !names.has(id));
+                        try {
+                            for (let i = 0; i < missing.length; i += 50) {
+                                const page = await query({Ids: missing.slice(i, i + 50).join(',')});
+                                page.Items.forEach(movie => names.set(movie.Id, label(movie)));
+                            }
+                            render();
+                        } catch { /* Saved IDs remain editable when names are unavailable. */ }
+                    };
+                    find('findMovies').onclick = async () => {
+                        const version = ++generation;
+                        const term = find('movieSearch').value.trim();
+                        const matches = find('movieMatches');
+                        matches.textContent = '';
+                        find('movieMessage').textContent = term ? 'Suche läuft …' : 'Bitte einen Filmtitel eingeben.';
+                        if (!term) return;
+                        try {
+                            const page = await query({SearchTerm: term, Limit: 30});
+                            if (generation !== version) return;
+                            find('movieMessage').textContent = page.Items.length ? 'Film zum Hinzufügen auswählen.' : 'Keine Treffer.';
+                            page.Items.forEach(movie => {
+                                names.set(movie.Id, label(movie));
+                                button(matches, label(movie), () => {
+                                    lists[theme.value].add(movie.Id);
+                                    render();
+                                });
+                            });
+                        } catch {
+                            if (generation === version) find('movieMessage').textContent = 'Suche fehlgeschlagen.';
+                        }
+                    };
+                    find('movieSearch').onkeydown = event => {
+                        if (event.key === 'Enter') {
+                            event.preventDefault();
+                            find('findMovies').click();
+                        }
+                    };
+                    theme.onchange();
+                },
                 setupTabs: function() {
                     const tabs = document.querySelectorAll('.jellyfin-tab-button');
                     const tabContents = document.querySelectorAll('.jellyfin-tab-content');
@@ -264,6 +355,8 @@
                         WebConfig: {
                             SelectionMode: document.querySelector('#selectionMode').value,
                             SeasonalTheme: document.querySelector('#seasonalTheme').value,
+                            HalloweenMovieIds: [...MediaBarConfig.movieLists.Halloween],
+                            ChristmasMovieIds: [...MediaBarConfig.movieLists.Christmas],
                             EnableSeasonalGarland: document.querySelector('#enableSeasonalGarland').checked,
                             ItemCount: parseInt(document.querySelector('#itemCount').value, 10),
                             MediaCategory: document.querySelector('#mediaCategory').value,
@@ -306,6 +399,7 @@
                         .then(function (config) {
                             document.querySelector('#selectionMode').value = config.WebConfig.SelectionMode || 'Client';
                             document.querySelector('#seasonalTheme').value = config.WebConfig.SeasonalTheme || 'None';
+                            MediaBarConfig.setupMovies(config.WebConfig);
                             document.querySelector('#enableSeasonalGarland').checked = config.WebConfig.EnableSeasonalGarland !== false;
                             document.querySelector('#itemCount').value = config.WebConfig.ItemCount || 10;
                             document.querySelector('#mediaCategory').value = config.WebConfig.MediaCategory || 'All';

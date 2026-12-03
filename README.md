@@ -20,7 +20,7 @@ and [File Transformation](https://github.com/IAmParadox27/jellyfin-plugin-file-t
 Upstream licenses are preserved in each plugin directory and release ZIP.
 Slideshow credits are preserved in the JavaScript and CSS files.
 
-## Media Bar settings (3.0.0.9)
+## Media Bar settings (3.0.0.10)
 
 Plugin and client settings are in German, including labels, help text and
 accessibility descriptions. Stored configuration values and layout identifiers
@@ -50,6 +50,7 @@ Under Dashboard > Plugins > Media Bar > Web Config:
   Jellyfin's metadata editor. The existing item count, category and library
   filters apply; Recently added preserves date order. Seasonal random selection
   also includes watched titles and titles without logos. No matches means no bar.
+- Search for movies in the dashboard and select titles separately for Halloween and Christmas. An empty list uses the automatic metadata rules. Selected movies follow the active season, user access, library, category and count settings.
 - An animated pumpkin/bat/ghost or bauble/star/holly garland appears near the
   top of the bar in web layout. It is never created in TV mode or webOS, is
   removed on layout changes, and stays still when reduced motion is enabled.
@@ -125,8 +126,8 @@ to select the local SDK when necessary. The script builds each plugin version fr
 checks assembly versions and ZIP contents, and generates `manifest.json` with
 Jellyfin-compatible MD5 checksums and target ABI `12.2.0.0`.
 
-Publish both ZIPs and `manifest.json` from `artifacts/v3.0.0.9-jellyfin-12.2/`
-as assets of the GitHub release tagged `v3.0.0.9-jellyfin-12.2`. Use
+Publish both ZIPs and `manifest.json` from `artifacts/v3.0.0.10-jellyfin-12.2/`
+as assets of the GitHub release tagged `v3.0.0.10-jellyfin-12.2`. Use
 `RELEASE-NOTES.md` for the release description. The repository must be public
 so Jellyfin can fetch the manifest and packages without GitHub authentication.
 

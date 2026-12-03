@@ -57,12 +57,33 @@ test('loading retains the slide timer so previews can advance, pause and resume'
   tick();
   assert.equal(advances, 2, 'respect explicit pause and a playing trailer');
   api.SlideshowManager.setTrailerVisible = () => {};
+  api.SlideshowManager.onTrailerEnded('two', null);
+  assert.equal(advances, 2, 'late end event from another trailer is ignored');
   api.SlideshowManager.onTrailerEnded('one', null);
   assert.equal(advances, 3, 'a finished trailer advances to the next preview');
   api.VisibilityObserver.wasVisible = false;
   tick();
   assert.equal(advances, 3, 'do not advance off the home page');
   timer.stop();
+});
+
+test('curated seasonal queries respect movie, library and user scope without metadata fallback', async () => {
+  const id = 'a'.repeat(32);
+  const { api, context } = load({SeasonalTheme:'Christmas', ChristmasMovieIds:[id], HalloweenMovieIds:['b'.repeat(32)]});
+  const requests = [];
+  context.fetch = async url => {
+    requests.push(new URL(url).searchParams);
+    return {ok:true, json:async () => ({Items:[]})};
+  };
+  await api.ApiUtils.fetchAcrossLibraries('Movie,Series', 3, [{Id:'family'}]);
+  await api.ApiUtils.fetchAcrossLibraries('Series', 3, []);
+  assert.equal(requests.length, 1);
+  const query = requests[0];
+  assert.equal(query.get('Ids'), id);
+  assert.equal(query.get('UserId'), 'user');
+  assert.equal(query.get('ParentId'), 'family');
+  assert.equal(query.get('IncludeItemTypes'), 'Movie');
+  assert.equal(query.has('Tags'), false);
 });
 
 test('server selection takes precedence over stored and runtime client preferences', () => {
